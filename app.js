@@ -315,10 +315,12 @@ function renderScatter(container, rows) {
   const plotHeight = height - top - bottom;
   const xValues = rows.map((row) => row.median);
   const yValues = rows.map((row) => row.mean);
-  const xMin = Math.min(...xValues) * 0.92;
-  const xMax = Math.max(...xValues) * 1.06;
-  const yMin = Math.min(...yValues) * 0.92;
-  const yMax = Math.max(...yValues) * 1.06;
+  const combinedMin = Math.min(...xValues, ...yValues) * 0.92;
+  const combinedMax = Math.max(...xValues, ...yValues) * 1.06;
+  const xMin = combinedMin;
+  const xMax = combinedMax;
+  const yMin = combinedMin;
+  const yMax = combinedMax;
   const xScale = (value) => left + ((value - xMin) / (xMax - xMin || 1)) * plotWidth;
   const yScale = (value) => top + plotHeight - ((value - yMin) / (yMax - yMin || 1)) * plotHeight;
   const svg = makeSvg(container, width, height, "Scatter plot of city sale-price medians and means using all rows.");
@@ -344,12 +346,31 @@ function renderScatter(container, rows) {
     transform: `rotate(-90 18 ${top + plotHeight / 2})`
   }, "Mean sale price");
   yLabel.setAttribute("aria-hidden", "true");
+  const lineStart = Math.max(xMin, yMin);
+  const lineEnd = Math.min(xMax, yMax);
+  svgNode(svg, "line", {
+    x1: xScale(lineStart), y1: yScale(lineStart),
+    x2: xScale(lineEnd), y2: yScale(lineEnd),
+    class: "reference-line"
+  });
+  svgNode(svg, "text", {
+    x: left + plotWidth - 4, y: yScale(lineEnd) - 8,
+    "text-anchor": "end", class: "reference-label"
+  }, "1:1 mean = median");
 
   rows.forEach((row) => {
-    const point = svgNode(svg, "circle", {
-      cx: xScale(row.median), cy: yScale(row.mean), r: 6, class: "point", tabindex: 0
+    const px = xScale(row.median);
+    const pointY = yScale(row.mean);
+    const lineY = yScale(row.median);
+    svgNode(svg, "line", {
+      x1: px, y1: Math.min(pointY, lineY),
+      x2: px, y2: Math.max(pointY, lineY),
+      class: "distance-line"
     });
-    addTooltip(point, `${row.city}: median ${formatCurrency(row.median)}, mean ${formatCurrency(row.mean)}, gap ${formatNumber(row.gap, 1)}%`);
+    const point = svgNode(svg, "circle", {
+      cx: px, cy: pointY, r: 6, class: "point", tabindex: 0
+    });
+    addTooltip(point, `${row.city}: median ${formatCurrency(row.median)}, mean ${formatCurrency(row.mean)}, ${formatCurrency(row.mean - row.median)} ${row.mean >= row.median ? "above" : "below"} the 1:1 line (${formatNumber(row.gap, 1)}% gap)`);
   });
 }
 
